@@ -1,0 +1,171 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/game_manager.gd" id="1_game"]
+[ext_resource type="Script" path="res://scripts/hud.gd" id="2_hud"]
+[ext_resource type="Script" path="res://scripts/background_fx.gd" id="3_background"]
+[ext_resource type="Script" path="res://scripts/screen_transition.gd" id="4_transition"]
+
+[node name="Game" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+script = ExtResource("1_game")
+
+[node name="Background" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+script = ExtResource("3_background")
+
+[node name="TargetLayer" type="Node2D" parent="."]
+
+[node name="EffectsLayer" type="Node2D" parent="."]
+
+[node name="FlashOverlay" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+color = Color(1, 0.12, 0.09, 0)
+
+[node name="FeedbackLayer" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+
+[node name="SpawnTimer" type="Timer" parent="."]
+one_shot = true
+
+[node name="HUD" type="CanvasLayer" parent="."]
+script = ExtResource("2_hud")
+
+[node name="Root" type="Control" parent="HUD"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+
+[node name="TopBar" type="PanelContainer" parent="HUD/Root"]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_left = 12.0
+offset_top = 12.0
+offset_right = -12.0
+offset_bottom = 92.0
+
+[node name="HBox" type="HBoxContainer" parent="HUD/Root/TopBar"]
+layout_mode = 2
+theme_override_constants/separation = 14
+alignment = 1
+
+[node name="ScoreLabel" type="Label" parent="HUD/Root/TopBar/HBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 17
+text = "Pontos: 0"
+
+[node name="LifeBox" type="VBoxContainer" parent="HUD/Root/TopBar/HBox"]
+custom_minimum_size = Vector2(112, 0)
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="LifeLabel" type="Label" parent="HUD/Root/TopBar/HBox/LifeBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 17
+text = "Vida: 100"
+
+[node name="LifeBar" type="ProgressBar" parent="HUD/Root/TopBar/HBox/LifeBox"]
+custom_minimum_size = Vector2(112, 10)
+layout_mode = 2
+max_value = 100.0
+value = 100.0
+show_percentage = false
+
+[node name="ComboLabel" type="Label" parent="HUD/Root/TopBar/HBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 17
+text = "Combo: 0"
+
+[node name="AccuracyLabel" type="Label" parent="HUD/Root/TopBar/HBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 17
+text = "Precisão: 0.0%"
+
+[node name="LevelLabel" type="Label" parent="HUD/Root/TopBar/HBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 17
+text = "Nível: 1"
+
+[node name="RecordLabel" type="Label" parent="HUD/Root/TopBar/HBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 17
+text = "Recorde: 0"
+
+[node name="ModeLabel" type="Label" parent="HUD/Root/TopBar/HBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 17
+text = "Clássico"
+
+[node name="MenuButton" type="Button" parent="HUD/Root/TopBar/HBox"]
+custom_minimum_size = Vector2(88, 38)
+layout_mode = 2
+text = "Menu"
+
+[node name="StagePanel" type="PanelContainer" parent="HUD/Root"]
+visible = false
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_left = 12.0
+offset_top = 104.0
+offset_right = -12.0
+offset_bottom = 148.0
+
+[node name="Margin" type="MarginContainer" parent="HUD/Root/StagePanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 8
+
+[node name="StageLabel" type="Label" parent="HUD/Root/StagePanel/Margin"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "Autor - Música    BPM 120    Normal"
+horizontal_alignment = 1
+
+[node name="TrainingPanel" type="PanelContainer" parent="HUD/Root"]
+visible = false
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 12.0
+offset_top = -72.0
+offset_right = -12.0
+offset_bottom = -12.0
+
+[node name="Margin" type="MarginContainer" parent="HUD/Root/TrainingPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 10
+
+[node name="TrainingLabel" type="Label" parent="HUD/Root/TrainingPanel/Margin"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 17
+text = "Tempo médio: 0.000s    Acertos: 0    Erros: 0    Misses: 0    Precisão: 0.0%"
+horizontal_alignment = 1
+
+[node name="Transition" type="CanvasLayer" parent="."]
+script = ExtResource("4_transition")

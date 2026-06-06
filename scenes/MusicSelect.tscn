@@ -1,0 +1,123 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/music_select.gd" id="1_music_select"]
+[ext_resource type="Script" path="res://scripts/background_fx.gd" id="2_background"]
+[ext_resource type="Script" path="res://scripts/screen_transition.gd" id="3_transition"]
+
+[node name="MusicSelect" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+script = ExtResource("1_music_select")
+
+[node name="Background" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+script = ExtResource("2_background")
+
+[node name="CenterContainer" type="CenterContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+
+[node name="Panel" type="PanelContainer" parent="CenterContainer"]
+custom_minimum_size = Vector2(860, 520)
+layout_mode = 2
+
+[node name="Margin" type="MarginContainer" parent="CenterContainer/Panel"]
+layout_mode = 2
+theme_override_constants/margin_left = 22
+theme_override_constants/margin_top = 18
+theme_override_constants/margin_right = 22
+theme_override_constants/margin_bottom = 18
+
+[node name="VBox" type="VBoxContainer" parent="CenterContainer/Panel/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Title" type="Label" parent="CenterContainer/Panel/Margin/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 36
+text = "Fases / Músicas"
+horizontal_alignment = 1
+
+[node name="Subtitle" type="Label" parent="CenterContainer/Panel/Margin/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "Escolha um autor, uma música e uma dificuldade gerada automaticamente."
+horizontal_alignment = 1
+
+[node name="AuthorOption" type="OptionButton" parent="CenterContainer/Panel/Margin/VBox"]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+
+[node name="Content" type="HBoxContainer" parent="CenterContainer/Panel/Margin/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 16
+
+[node name="SongList" type="ItemList" parent="CenterContainer/Panel/Margin/VBox/Content"]
+custom_minimum_size = Vector2(390, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="Right" type="VBoxContainer" parent="CenterContainer/Panel/Margin/VBox/Content"]
+custom_minimum_size = Vector2(360, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 12
+
+[node name="Details" type="RichTextLabel" parent="CenterContainer/Panel/Margin/VBox/Content/Right"]
+custom_minimum_size = Vector2(0, 250)
+layout_mode = 2
+size_flags_vertical = 3
+bbcode_enabled = true
+text = "Selecione uma música."
+fit_content = true
+
+[node name="DifficultyButtons" type="GridContainer" parent="CenterContainer/Panel/Margin/VBox/Content/Right"]
+layout_mode = 2
+columns = 2
+
+[node name="EasyButton" type="Button" parent="CenterContainer/Panel/Margin/VBox/Content/Right/DifficultyButtons"]
+custom_minimum_size = Vector2(150, 42)
+layout_mode = 2
+text = "Fácil"
+
+[node name="NormalButton" type="Button" parent="CenterContainer/Panel/Margin/VBox/Content/Right/DifficultyButtons"]
+custom_minimum_size = Vector2(150, 42)
+layout_mode = 2
+text = "Normal"
+
+[node name="HardButton" type="Button" parent="CenterContainer/Panel/Margin/VBox/Content/Right/DifficultyButtons"]
+custom_minimum_size = Vector2(150, 42)
+layout_mode = 2
+text = "Difícil"
+
+[node name="ImpossibleButton" type="Button" parent="CenterContainer/Panel/Margin/VBox/Content/Right/DifficultyButtons"]
+custom_minimum_size = Vector2(150, 42)
+layout_mode = 2
+text = "Impossível"
+
+[node name="Footer" type="HBoxContainer" parent="CenterContainer/Panel/Margin/VBox"]
+layout_mode = 2
+alignment = 1
+
+[node name="ImportButton" type="Button" parent="CenterContainer/Panel/Margin/VBox/Footer"]
+custom_minimum_size = Vector2(180, 42)
+layout_mode = 2
+text = "Importar Música"
+
+[node name="BackButton" type="Button" parent="CenterContainer/Panel/Margin/VBox/Footer"]
+custom_minimum_size = Vector2(180, 42)
+layout_mode = 2
+text = "Voltar"
+
+[node name="Transition" type="CanvasLayer" parent="."]
+script = ExtResource("3_transition")

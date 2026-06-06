@@ -1,0 +1,55 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/main_menu.gd" id="1_menu"]
+[ext_resource type="Script" path="res://scripts/background_fx.gd" id="2_background"]
+[ext_resource type="Script" path="res://scripts/screen_transition.gd" id="3_transition"]
+
+[node name="HowToPlay" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+script = ExtResource("1_menu")
+
+[node name="Background" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+script = ExtResource("2_background")
+
+[node name="CenterContainer" type="CenterContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+
+[node name="Panel" type="PanelContainer" parent="CenterContainer"]
+custom_minimum_size = Vector2(720, 0)
+layout_mode = 2
+
+[node name="VBox" type="VBoxContainer" parent="CenterContainer/Panel"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Title" type="Label" parent="CenterContainer/Panel/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 36
+text = "Como Jogar"
+horizontal_alignment = 1
+
+[node name="Text" type="RichTextLabel" parent="CenterContainer/Panel/VBox"]
+custom_minimum_size = Vector2(660, 300)
+layout_mode = 2
+bbcode_enabled = true
+text = "[center]Clique nos alvos circulares antes que eles desapareçam.[/center]\n\n- Quanto mais rápido o clique, maior a pontuação.\n- Cliques errados reduzem vida e zeram o combo.\n- Alvos perdidos contam como MISS e tiram mais vida.\n- A cada 10 acertos o nível aumenta.\n- No modo treino não há Game Over por erro, e o jogo mostra o tempo médio de reação.\n\nPontuação por clique:\nPERFEITO até 0.25s: 300 pontos\nÓTIMO até 0.50s: 200 pontos\nBOM até 0.85s: 100 pontos\nRUIM antes de expirar: 50 pontos\nBônus: combo atual x 5"
+fit_content = true
+
+[node name="BackButton" type="Button" parent="CenterContainer/Panel/VBox"]
+custom_minimum_size = Vector2(0, 46)
+layout_mode = 2
+text = "Voltar"
+
+[node name="Transition" type="CanvasLayer" parent="."]
+script = ExtResource("3_transition")
