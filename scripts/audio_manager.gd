@@ -18,6 +18,7 @@ var beat_detection_enabled := false
 var energy_history: Array[float] = []
 var last_detected_beat_time := -10.0
 var last_energy := 0.0
+var last_music_error := ""
 
 
 func _ready() -> void:
@@ -53,6 +54,7 @@ func play_menu_blip() -> void:
 
 func play_music_stage(song: Dictionary, difficulty: Dictionary) -> bool:
 	stop_music_stage()
+	last_music_error = ""
 	if song.is_empty():
 		return false
 
@@ -61,9 +63,13 @@ func play_music_stage(song: Dictionary, difficulty: Dictionary) -> bool:
 	music_beat_index = 0
 
 	if String(music_song.get("file_path", "")).strip_edges() != "":
-		var imported_started := _play_imported_music(music_song)
+		var use_analysis := not bool(music_song.get("uses_osu_beatmap", false))
+		var imported_started := _play_imported_music(music_song, use_analysis)
 		if imported_started:
-			return true
+			return use_analysis
+		last_music_error = "Nao foi possivel tocar o audio: " + String(music_song.get("file_path", ""))
+		if bool(music_song.get("uses_osu_beatmap", false)):
+			return false
 
 	music_timer = Timer.new()
 	music_timer.one_shot = false
@@ -94,6 +100,13 @@ func stop_music_stage() -> void:
 	energy_history.clear()
 	last_detected_beat_time = -10.0
 	last_energy = 0.0
+	last_music_error = ""
+
+
+func get_music_playback_msec() -> float:
+	if music_player != null and music_player.playing:
+		return music_player.get_playback_position() * 1000.0
+	return -1.0
 
 
 func _on_music_beat() -> void:
@@ -151,7 +164,7 @@ func _process(_delta: float) -> void:
 	last_energy = lerpf(last_energy, energy, 0.35)
 
 
-func _play_imported_music(song: Dictionary) -> bool:
+func _play_imported_music(song: Dictionary, use_analysis: bool = true) -> bool:
 	var file_path := String(song.get("file_path", "")).strip_edges()
 	var stream := _load_audio_stream(file_path)
 	if stream == null:
@@ -164,11 +177,11 @@ func _play_imported_music(song: Dictionary) -> bool:
 	add_child(music_player)
 	music_player.play()
 
-	beat_detection_enabled = true
+	beat_detection_enabled = use_analysis
 	energy_history.clear()
 	last_detected_beat_time = -10.0
 	last_energy = 0.0
-	set_process(true)
+	set_process(use_analysis)
 	return true
 
 

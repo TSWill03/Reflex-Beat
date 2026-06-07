@@ -155,7 +155,8 @@ reflex-beat/
 │   ├── hit_particles.gd
 │   └── screen_transition.gd
 ├── tests/
-│   └── reflex_beat_rules_test.gd
+│   ├── reflex_beat_rules_test.gd
+│   └── reflex_beat_unit_test.gd
 ├── run_tests.ps1
 └── assets/
     ├── fonts/
@@ -182,7 +183,10 @@ reflex-beat/
 
 ## Testes Automatizados
 
-Os testes ficam em `tests/reflex_beat_rules_test.gd` e validam as regras principais do jogo: biblioteca de músicas, importação, reuso de autor, pontuação, dificuldade, alvo, prioridade de clique, vida, modo musical, análise de música importada, tela de seleção e salvamento.
+Os testes ficam em `tests/` e rodam em duas camadas:
+
+- `reflex_beat_rules_test.gd`: valida as regras integradas do jogo, incluindo biblioteca de músicas, importação, reuso de autor, pontuação, dificuldade, alvo, prioridade de clique, vida, modo musical, análise de música importada, tela de seleção e salvamento.
+- `reflex_beat_unit_test.gd`: valida funções e partes específicas dos scripts principais, como managers, biblioteca de músicas, beatmaps `.osu`, salvamento, áudio, alvo, HUD, menus, partículas e transições.
 
 Para rodar:
 
@@ -194,6 +198,13 @@ Se o Godot não estiver no PATH:
 
 ```powershell
 .\run_tests.ps1 -GodotPath "C:\caminho\Godot_v4.x-stable_win64_console.exe"
+```
+
+Quando alguma suite falha, o `run_tests.ps1` mostra o log do erro na tela. Os logs também ficam salvos em:
+
+```text
+.godot\reflex_beat_rules_test.log
+.godot\reflex_beat_unit_test.log
 ```
 
 ## Documentação Acadêmica
@@ -226,3 +237,18 @@ Se o Godot não estiver no PATH:
 - Adicionar suporte a teclado ou controle.
 - Criar efeitos de partículas para acertos perfeitos.
 - Adicionar tela de pausa.
+
+## Suporte A Beatmaps osu!
+
+A tela Fases / Musicas aceita arquivos `.osu` e pacotes `.osz`. O importador valida `Mode: 0`, localiza `AudioFilename`, copia beatmap e audio para `user://imported_beatmaps/`, salva o mapa em `user://custom_songs.json` e toca o audio real na fase.
+
+A adaptacao mantem a identidade do Reflex Beat:
+
+- Hit circles viram alvos normais de mouse.
+- Sliders viram sequencias de teclado com W, A, S e D.
+- Spinners viram acoes com Espaco.
+- O jogo usa a timeline do beatmap importado em vez de gerar alvos por BPM ou por analise de energia.
+- Beatmaps densos sao simplificados por dificuldade para nao atrasar a musica.
+- Arquivos MP3, OGG/OGA e WAV importados diretamente continuam usando analise simples de energia como antes.
+
+Detalhes tecnicos: `docs/OSU_BEATMAPS.md`.

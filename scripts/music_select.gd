@@ -80,6 +80,24 @@ func _on_song_selected(index: int) -> void:
 	var source_text := "Fonte: procedural/autoral"
 	if bool(song.get("custom", false)):
 		source_text = "Fonte: arquivo importado\nArquivo: %s" % String(song.get("file_path", ""))
+	if bool(song.get("uses_osu_beatmap", false)):
+		var counts: Dictionary = song.get("object_counts", {})
+		source_text = "Fonte: beatmap osu!\nTitulo: %s\nArtista: %s\nCriador: %s\nDificuldade: %s\nMapa: %s\nAudio: %s\nObjetos: %d circulos, %d sliders, %d spinners\nAdaptacao: %s" % [
+			String(song.get("title", "")),
+			String(song.get("artist", "")),
+			String(song.get("beatmap_creator", "")),
+			String(song.get("beatmap_version", "")),
+			String(song.get("beatmap_path", "")),
+			String(song.get("file_path", "")),
+			int(counts.get("circle", 0)),
+			int(counts.get("slider", 0)),
+			int(counts.get("spinner", 0)),
+			String(song.get("adaptation_label", "Circulos = Mouse | Sliders = WASD | Spinners = Espaco")),
+		]
+
+	var import_note := "Musicas importadas tocam o arquivo real e geram alvos por analise de energia/batida do audio. O BPM fica como fallback."
+	if bool(song.get("uses_osu_beatmap", false)):
+		import_note = "Beatmaps .osu usam a timeline do mapa: circulos ficam no mouse; sliders e spinners viram sequencias WASD."
 
 	details_label.text = "[b]%s[/b]\nAutor: %s\nBPM/fallback: %.0f\nDuração de teste: %.0fs\n%s\n\nDificuldades geradas automaticamente:\n- Fácil\n- Normal\n- Difícil\n- Impossível\n\nMúsicas importadas tocam o arquivo real e geram alvos por análise de energia/batida do áudio. O BPM fica como fallback." % [
 		String(song["title"]),
@@ -88,6 +106,19 @@ func _on_song_selected(index: int) -> void:
 		float(song["duration"]),
 		source_text,
 	]
+	if bool(song.get("uses_osu_beatmap", false)):
+		var warnings: Array = song.get("warnings", [])
+		var warning_text := ""
+		if not warnings.is_empty():
+			warning_text = "\n\nAvisos:\n- " + "\n- ".join(warnings)
+		details_label.text = "[b]%s[/b]\nAutor: %s\nBPM/fallback: %.0f\nDuracao de teste: %.0fs\n%s\n\nDificuldades geradas automaticamente:\n- Facil\n- Normal\n- Dificil\n- Impossivel\n\n%s" % [
+			String(song["title"]),
+			String(song["artist"]),
+			float(song["bpm"]),
+			float(song["duration"]),
+			source_text,
+			import_note + warning_text,
+		]
 
 
 func _start_stage(difficulty_id: String) -> void:
@@ -106,10 +137,14 @@ func _start_stage(difficulty_id: String) -> void:
 
 func _create_import_dialogs() -> void:
 	file_dialog = FileDialog.new()
+	file_dialog.title = "Escolher musica ou beatmap"
 	file_dialog.title = "Escolher música"
+	file_dialog.title = "Escolher musica ou beatmap"
 	file_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
 	file_dialog.access = FileDialog.ACCESS_FILESYSTEM
 	file_dialog.filters = PackedStringArray([
+		"*.osu ; osu! beatmap",
+		"*.osz ; osu! package",
 		"*.mp3 ; MP3",
 		"*.ogg, *.oga ; Ogg Vorbis",
 		"*.wav ; WAV",
@@ -171,6 +206,11 @@ func _open_import_file_dialog() -> void:
 
 
 func _on_import_file_selected(path: String) -> void:
+	var extension := path.get_extension().to_lower()
+	if extension == "osu" or extension == "osz":
+		_save_imported_beatmap(path)
+		return
+
 	pending_import_path = path
 	title_edit.text = path.get_file().get_basename()
 	_refresh_import_author_options("Importadas")
@@ -187,6 +227,26 @@ func _save_imported_song() -> void:
 	_populate_authors()
 	_select_song(song)
 	_refresh_import_author_options(String(song.get("artist", "")))
+
+
+func _save_imported_osu(path: String) -> void:
+	_save_imported_beatmap(path)
+
+
+func _save_imported_beatmap(path: String) -> void:
+	var result := SongLibrary.import_beatmap(path)
+	var songs: Array = result.get("songs", [])
+	if songs.is_empty():
+		details_label.text = String(result.get("error", "Nao foi possivel importar este beatmap."))
+		return
+
+	var song := (songs[0] as Dictionary)
+	_populate_authors()
+	_select_song(song)
+	_refresh_import_author_options(String(song.get("artist", "")))
+	var warnings: Array = result.get("warnings", [])
+	if not warnings.is_empty():
+		details_label.text += "\n\nAvisos:\n- " + "\n- ".join(warnings)
 
 
 func _select_song(song: Dictionary) -> void:

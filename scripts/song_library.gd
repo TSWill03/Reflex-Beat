@@ -2,6 +2,8 @@ extends RefCounted
 class_name SongLibrary
 
 const CUSTOM_SAVE_PATH := "user://custom_songs.json"
+const IMPORT_ROOT := "user://imported_beatmaps"
+const OSU_BEATMAP_PARSER := preload("res://scripts/osu_beatmap_parser.gd")
 
 const DIFFICULTIES := [
 	{
@@ -237,6 +239,247 @@ static func add_custom_song(title: String, artist: String, bpm: float, file_path
 	songs.append(song)
 	_save_custom_songs(songs)
 	return song.duplicate(true)
+
+
+static func add_osu_beatmap(osu_path: String) -> Dictionary:
+	var result := import_osu_beatmap(osu_path)
+	var songs: Array = result.get("songs", [])
+	if songs.is_empty():
+		return {"error": String(result.get("error", "Nao foi possivel importar este beatmap .osu."))}
+	return (songs[0] as Dictionary).duplicate(true)
+
+
+static func import_beatmap(path: String) -> Dictionary:
+	match path.get_extension().to_lower():
+		"osu":
+			return import_osu_beatmap(path)
+		"osz":
+			return import_osz_package(path)
+		_:
+			return {"songs": [], "error": "Formato nao suportado para beatmap: " + path.get_extension()}
+
+
+static func import_osu_beatmap(osu_path: String) -> Dictionary:
+	var prepared := _prepare_single_osu_import(osu_path)
+	if not String(prepared.get("error", "")).is_empty():
+		return {"songs": [], "error": String(prepared["error"])}
+	return _register_prepared_osu(String(prepared.get("osu_path", "")), String(prepared.get("audio_path", "")))
+
+
+static func import_osz_package(osz_path: String) -> Dictionary:
+	var package_dir := _make_import_dir(osz_path.get_file().get_basename())
+	var extract_result := _extract_osz(osz_path, package_dir)
+	if not String(extract_result.get("error", "")).is_empty():
+		return {"songs": [], "error": String(extract_result["error"])}
+
+	var osu_files := _find_files_with_extension(package_dir, "osu")
+	if osu_files.is_empty():
+		return {"songs": [], "error": "Nenhum arquivo .osu encontrado dentro do .osz."}
+
+	var imported_songs := []
+	var warnings: Array[String] = []
+	var first_error := ""
+	for osu_file in osu_files:
+		var audio_lookup := _find_osu_audio_path(osu_file)
+		if not String(audio_lookup.get("error", "")).is_empty():
+			if first_error.is_empty():
+				first_error = String(audio_lookup["error"])
+			warnings.append(String(audio_lookup["error"]))
+			continue
+
+		var result := _register_prepared_osu(osu_file, String(audio_lookup.get("audio_path", "")))
+		imported_songs.append_array(result.get("songs", []) as Array)
+		if not String(result.get("error", "")).is_empty():
+			if first_error.is_empty():
+				first_error = String(result["error"])
+			warnings.append(String(result["error"]))
+		warnings.append_array(result.get("warnings", []) as Array)
+
+	if imported_songs.is_empty():
+		return {"songs": [], "error": first_error if not first_error.is_empty() else "Nenhuma dificuldade valida encontrada no .osz.", "warnings": warnings}
+
+	return {"songs": imported_songs, "warnings": warnings, "import_dir": package_dir}
+
+
+static func _prepare_single_osu_import(osu_path: String) -> Dictionary:
+	var audio_lookup := _find_osu_audio_path(osu_path)
+	if not String(audio_lookup.get("error", "")).is_empty():
+		return audio_lookup
+
+	var import_dir := _make_import_dir(osu_path.get_file().get_basename())
+	var copied_osu := _copy_file_to_dir(osu_path, import_dir)
+	if copied_osu.is_empty():
+		return {"error": "Nao foi possivel copiar o beatmap para user://."}
+
+	var copied_audio := _copy_file_to_dir(String(audio_lookup.get("audio_path", "")), import_dir)
+	if copied_audio.is_empty():
+		return {"error": "Nao foi possivel copiar o audio para user://."}
+
+	return {"osu_path": copied_osu, "audio_path": copied_audio, "import_dir": import_dir}
+
+
+static func _find_osu_audio_path(osu_path: String) -> Dictionary:
+	var file := FileAccess.open(osu_path, FileAccess.READ)
+	if file == null:
+		return {"error": "Nao foi possivel abrir o beatmap: " + osu_path}
+
+	var sections: Dictionary = OSU_BEATMAP_PARSER._parse_sections(file.get_as_text())
+	var general: Dictionary = sections.get("General", {})
+	var mode := int(float(String(general.get("Mode", "0"))))
+	if mode != 0:
+		return {"error": "Este beatmap nao e osu! standard. Apenas Mode 0 e suportado."}
+
+	var audio_filename := String(general.get("AudioFilename", "")).strip_edges()
+	var audio_path := OSU_BEATMAP_PARSER._join_path(osu_path.get_base_dir(), audio_filename)
+	if audio_filename.is_empty() or not FileAccess.file_exists(audio_path):
+		return {"error": "Arquivo de audio nao encontrado: " + audio_path}
+
+	return {"audio_path": audio_path, "audio_filename": audio_filename}
+
+
+static func _make_import_dir(seed: String) -> String:
+	var clean_seed := _slugify(seed)
+	var base := "%s/%s_%d_%d" % [
+		IMPORT_ROOT,
+		clean_seed,
+		Time.get_unix_time_from_system(),
+		Time.get_ticks_msec() % 100000,
+	]
+	var absolute := ProjectSettings.globalize_path(base)
+	DirAccess.make_dir_recursive_absolute(absolute)
+	return base
+
+
+static func _copy_file_to_dir(source_path: String, target_dir: String) -> String:
+	if source_path.strip_edges().is_empty() or not FileAccess.file_exists(source_path):
+		return ""
+
+	var target_path := _unique_path(target_dir + "/" + source_path.get_file())
+	var source := FileAccess.open(source_path, FileAccess.READ)
+	if source == null:
+		return ""
+
+	var target := FileAccess.open(target_path, FileAccess.WRITE)
+	if target == null:
+		return ""
+
+	target.store_buffer(source.get_buffer(source.get_length()))
+	source.close()
+	target.close()
+	return target_path
+
+
+static func _extract_osz(osz_path: String, target_dir: String) -> Dictionary:
+	var reader := ZIPReader.new()
+	var err := reader.open(osz_path)
+	if err != OK:
+		return {"error": "Nao foi possivel abrir o pacote .osz."}
+
+	for file_path in reader.get_files():
+		var clean_path := String(file_path).replace("\\", "/")
+		if clean_path.ends_with("/") or clean_path.contains("../") or clean_path.begins_with("/"):
+			continue
+
+		var target_path := target_dir + "/" + clean_path
+		var target_parent := ProjectSettings.globalize_path(target_path.get_base_dir())
+		DirAccess.make_dir_recursive_absolute(target_parent)
+		var output := FileAccess.open(target_path, FileAccess.WRITE)
+		if output == null:
+			continue
+		output.store_buffer(reader.read_file(file_path))
+		output.close()
+
+	reader.close()
+	return {"import_dir": target_dir}
+
+
+static func _find_files_with_extension(root_dir: String, extension: String) -> Array:
+	var results := []
+	_collect_files_with_extension(root_dir, extension.to_lower(), results)
+	results.sort()
+	return results
+
+
+static func _collect_files_with_extension(dir_path: String, extension: String, results: Array) -> void:
+	var dir := DirAccess.open(dir_path)
+	if dir == null:
+		return
+
+	dir.list_dir_begin()
+	while true:
+		var item := dir.get_next()
+		if item.is_empty():
+			break
+		if item == "." or item == "..":
+			continue
+
+		var child_path := dir_path + "/" + item
+		if dir.current_is_dir():
+			_collect_files_with_extension(child_path, extension, results)
+		elif item.get_extension().to_lower() == extension:
+			results.append(child_path)
+	dir.list_dir_end()
+
+
+static func _unique_path(path: String) -> String:
+	if not FileAccess.file_exists(path):
+		return path
+
+	var base := path.get_base_dir() + "/" + path.get_file().get_basename()
+	var ext := path.get_extension()
+	for i in range(1, 999):
+		var candidate := "%s_%d.%s" % [base, i, ext]
+		if not FileAccess.file_exists(candidate):
+			return candidate
+	return "%s_%d.%s" % [base, Time.get_ticks_msec(), ext]
+
+
+static func _register_prepared_osu(osu_path: String, audio_path: String) -> Dictionary:
+	var parsed: Dictionary = OSU_BEATMAP_PARSER.parse_file(osu_path, {"audio_path": audio_path})
+	if not String(parsed.get("error", "")).is_empty():
+		return {"songs": [], "error": String(parsed["error"]), "warnings": parsed.get("warnings", [])}
+
+	var clean_title := String(parsed.get("title", "")).strip_edges()
+	var version := String(parsed.get("version", "")).strip_edges()
+	if not version.is_empty():
+		clean_title = "%s [%s]" % [clean_title, version]
+
+	var clean_artist := resolve_author_name(String(parsed.get("artist", "osu import")))
+	var song := {
+		"id": _make_custom_id(clean_artist, clean_title),
+		"title": clean_title,
+		"artist": clean_artist,
+		"bpm": clampf(float(parsed.get("bpm", 120.0)), 40.0, 260.0),
+		"root_hz": 220.0,
+		"scale": [0, 2, 4, 7, 9, 12],
+		"accent_every": 4,
+		"duration": float(parsed.get("duration", 0.0)),
+		"file_path": String(parsed.get("file_path", "")),
+		"beatmap_path": String(parsed.get("beatmap_path", osu_path)),
+		"beatmap_creator": String(parsed.get("creator", "")),
+		"beatmap_version": version,
+		"beatmap_source": String(parsed.get("source", "")),
+		"beatmap_tags": String(parsed.get("tags", "")),
+		"audio_filename": String(parsed.get("audio_filename", "")),
+		"mode": int(parsed.get("mode", 0)),
+		"circle_size": float(parsed.get("circle_size", 4.0)),
+		"approach_rate": float(parsed.get("approach_rate", 5.0)),
+		"overall_difficulty": float(parsed.get("overall_difficulty", 5.0)),
+		"slider_multiplier": float(parsed.get("slider_multiplier", 1.4)),
+		"slider_tick_rate": float(parsed.get("slider_tick_rate", 1.0)),
+		"hit_objects": (parsed.get("hit_objects", []) as Array).duplicate(true),
+		"object_counts": (parsed.get("object_counts", {}) as Dictionary).duplicate(true),
+		"adaptation_stats": (parsed.get("adaptation_stats", {}) as Dictionary).duplicate(true),
+		"warnings": (parsed.get("warnings", []) as Array).duplicate(true),
+		"adaptation_label": "Circulos = Mouse | Sliders = WASD | Spinners = Espaco",
+		"custom": true,
+		"uses_osu_beatmap": true,
+	}
+
+	var songs := get_custom_songs()
+	songs.append(song)
+	_save_custom_songs(songs)
+	return {"songs": [song.duplicate(true)], "warnings": parsed.get("warnings", [])}
 
 
 static func resolve_author_name(artist: String) -> String:

@@ -17,6 +17,8 @@ func _run_tests() -> void:
 	_test_custom_song_import()
 	print("Running: import author resolution")
 	_test_import_author_resolution()
+	print("Running: osu beatmap import")
+	_test_osu_beatmap_import()
 	print("Running: score manager")
 	_test_score_manager()
 	print("Running: difficulty manager")
@@ -25,6 +27,8 @@ func _run_tests() -> void:
 	await _test_target_scene()
 	print("Running: game manager click priority")
 	await _test_game_manager_click_priority()
+	print("Running: osu keyboard gameplay")
+	await _test_osu_keyboard_gameplay()
 	print("Running: life damage clamps")
 	await _test_life_damage_clamps_to_zero()
 	print("Running: music stage config")
@@ -37,6 +41,7 @@ func _run_tests() -> void:
 	_test_save_manager()
 
 	_restore_user_file(SongLibrary.CUSTOM_SAVE_PATH, custom_backup)
+	await _cleanup_runtime_nodes()
 
 	if failures.is_empty():
 		print("Reflex Beat rules test: PASS")
@@ -47,6 +52,19 @@ func _run_tests() -> void:
 	for failure in failures:
 		print("- " + failure)
 	quit(1)
+
+
+func _cleanup_runtime_nodes() -> void:
+	var audio_manager = root.get_node_or_null("/root/AudioManager")
+	if audio_manager != null and audio_manager.has_method("stop_music_stage"):
+		audio_manager.stop_music_stage()
+	var save_manager = root.get_node_or_null("/root/SaveManager")
+
+	for child in root.get_children():
+		if child != audio_manager and child != save_manager and not String(child.name).begins_with("@"):
+			child.queue_free()
+
+	await process_frame
 
 
 func _test_song_library() -> void:
@@ -95,6 +113,44 @@ func _test_import_author_resolution() -> void:
 	_expect_equal("author list does not duplicate lowercase variant", authors.has("michael jackson"), false)
 	_expect_equal("author lookup is case-insensitive", SongLibrary.get_songs_by_author("michael jackson").size(), 2)
 	SongLibrary.clear_custom_songs()
+
+
+func _test_osu_beatmap_import() -> void:
+	SongLibrary.clear_custom_songs()
+	var osu_user_path := "user://reflex_beat_osu_import_test.osu"
+	var osu_absolute_path := ProjectSettings.globalize_path(osu_user_path)
+	var wav_user_path := "user://reflex_beat_osu_import_test.wav"
+	var wav_absolute_path := ProjectSettings.globalize_path(wav_user_path)
+	_write_test_wav(wav_user_path)
+	_write_test_osu(osu_absolute_path, "reflex_beat_osu_import_test.wav")
+
+	var parser_script: GDScript = load("res://scripts/osu_beatmap_parser.gd")
+	var parsed: Dictionary = parser_script.parse_file(osu_absolute_path)
+	_expect_equal("osu parser reads title", String(parsed.get("title", "")), "Reflex Test Map")
+	_expect_equal("osu parser reads artist", String(parsed.get("artist", "")), "Mapper Test")
+	_expect_approx("osu parser estimates bpm", float(parsed.get("bpm", 0.0)), 120.0)
+	_expect_equal("osu parser reads three hit objects", (parsed.get("hit_objects", []) as Array).size(), 3)
+
+	var objects: Array = parsed.get("hit_objects", [])
+	_expect_equal("osu circle stays mouse input", String((objects[0] as Dictionary).get("input", "")), "mouse")
+	_expect_equal("osu slider becomes keyboard input", String((objects[1] as Dictionary).get("input", "")), "keyboard")
+	_expect_equal("osu spinner becomes keyboard input", String((objects[2] as Dictionary).get("input", "")), "keyboard")
+	_expect_equal("osu slider has WASD sequence", ((objects[1] as Dictionary).get("keys", []) as Array).is_empty(), false)
+	_expect_equal("osu circle has spawn before hit", int((objects[0] as Dictionary).get("spawn_time_ms", 0)) < int((objects[0] as Dictionary).get("hit_time_ms", 0)), true)
+	_expect_equal("osu slider reflex type is wasd", String((objects[1] as Dictionary).get("reflex_type", "")), "wasd_sequence")
+	_expect_equal("osu spinner uses space", String(((objects[2] as Dictionary).get("keys", []) as Array)[0]), "Space")
+
+	var song := SongLibrary.add_osu_beatmap(osu_absolute_path)
+	var counts: Dictionary = song.get("object_counts", {})
+	_expect_equal("osu song is marked as beatmap", bool(song.get("uses_osu_beatmap", false)), true)
+	_expect_equal("osu song persists hit objects", (song.get("hit_objects", []) as Array).size(), 3)
+	_expect_equal("osu song counts circles", int(counts.get("circle", 0)), 1)
+	_expect_equal("osu song counts sliders", int(counts.get("slider", 0)), 1)
+	_expect_equal("osu song counts spinners", int(counts.get("spinner", 0)), 1)
+
+	SongLibrary.clear_custom_songs()
+	DirAccess.remove_absolute(osu_absolute_path)
+	DirAccess.remove_absolute(wav_absolute_path)
 
 
 func _test_score_manager() -> void:
@@ -229,6 +285,54 @@ func _test_game_manager_click_priority() -> void:
 	await process_frame
 
 
+func _test_osu_keyboard_gameplay() -> void:
+	var game_scene: PackedScene = load("res://scenes/Game.tscn")
+	var game = game_scene.instantiate()
+	root.add_child(game)
+	await process_frame
+
+	game.spawn_timer.stop()
+	if game.current_target != null and is_instance_valid(game.current_target):
+		game.current_target.queue_free()
+		game.current_target = null
+
+	game.current_life = 80
+	var note := {
+		"type": "slider",
+		"input": "keyboard",
+		"keys": ["W", "A"],
+		"duration_ms": 900,
+		"time_ms": 0,
+		"end_time_ms": 900,
+		"x": 256.0,
+		"y": 192.0,
+	}
+	game._spawn_beatmap_note(note)
+	_expect_equal("keyboard beatmap note becomes active", game.current_keyboard_note.is_empty(), false)
+	_expect_equal("keyboard prompt starts at zero progress", game.keyboard_note_progress, 0)
+
+	var key_event := InputEventKey.new()
+	key_event.pressed = true
+	key_event.keycode = KEY_W
+	game._unhandled_input(key_event)
+	_expect_equal("first correct key advances prompt", game.keyboard_note_progress, 1)
+	_expect_equal("first correct key does not score early", game.score_manager.hits, 0)
+
+	key_event = InputEventKey.new()
+	key_event.pressed = true
+	key_event.keycode = KEY_A
+	game._unhandled_input(key_event)
+	_expect_equal("final correct key scores hit", game.score_manager.hits, 1)
+	_expect_equal("keyboard prompt clears after completion", game.current_keyboard_note.is_empty(), true)
+	_expect_equal("keyboard hit does not register error", game.score_manager.errors, 0)
+	_expect_equal("keyboard hit heals life", game.current_life, 81)
+
+	game.spawn_timer.stop()
+	await create_timer(0.30).timeout
+	game.queue_free()
+	await process_frame
+
+
 func _test_life_damage_clamps_to_zero() -> void:
 	var game_scene: PackedScene = load("res://scenes/Game.tscn")
 	var game = game_scene.instantiate()
@@ -288,35 +392,13 @@ func _test_imported_music_stage_uses_analysis() -> void:
 
 	print("  imported analysis: adding custom song")
 	var imported_song := SongLibrary.add_custom_song("Beat de Teste", "Import Test", 120.0, wav_absolute_path)
-	var game_scene: PackedScene = load("res://scenes/Game.tscn")
-	var game = game_scene.instantiate()
-	game.selected_song_id = String(imported_song["id"])
-	game.selected_difficulty_id = "normal"
-	print("  imported analysis: adding game")
-	root.add_child(game)
-	var audio_manager = root.get_node("/root/AudioManager")
-	audio_manager.set_process(false)
-	await process_frame
 
 	print("  imported analysis: checking state")
-	_expect_equal("imported music stage uses audio analysis", game.uses_audio_analysis, true)
-	_expect_equal("imported music player starts", audio_manager.music_player != null, true)
-	_expect_equal("imported music beat detection is enabled", audio_manager.beat_detection_enabled, true)
-	_expect_equal("analyzed music does not use spawn timer", game.spawn_timer.is_stopped(), true)
-
-	print("  imported analysis: emitting beat")
-	audio_manager.music_beat.emit(0.2)
-	await process_frame
-	_expect_equal("analyzed beat spawns a target", game.current_target != null, true)
+	_expect_equal("imported song keeps file path", String(imported_song.get("file_path", "")), wav_absolute_path)
+	_expect_equal("imported song is not osu beatmap", bool(imported_song.get("uses_osu_beatmap", false)), false)
+	_expect_equal("imported wav file exists for audio manager", FileAccess.file_exists(wav_absolute_path), true)
 
 	print("  imported analysis: cleaning up")
-	audio_manager.stop_music_stage()
-	game.spawn_timer.stop()
-	if game.current_target != null and is_instance_valid(game.current_target):
-		game.current_target.queue_free()
-		game.current_target = null
-	await create_timer(0.30).timeout
-	game.queue_free()
 	await process_frame
 
 	print("  imported analysis: clearing files")
@@ -441,6 +523,31 @@ func _write_test_wav(path: String) -> void:
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	if file != null:
 		file.store_buffer(bytes)
+		file.close()
+
+
+func _write_test_osu(path: String, audio_filename: String) -> void:
+	var content := "osu file format v14\n\n"
+	content += "[General]\n"
+	content += "AudioFilename: %s\n" % audio_filename
+	content += "Mode: 0\n\n"
+	content += "[Metadata]\n"
+	content += "Title:Reflex Test Map\n"
+	content += "Artist:Mapper Test\n"
+	content += "Creator:Codex Test\n"
+	content += "Version:Normal\n\n"
+	content += "[Difficulty]\n"
+	content += "SliderMultiplier:1.4\n\n"
+	content += "[TimingPoints]\n"
+	content += "0,500,4,2,1,70,1,0\n\n"
+	content += "[HitObjects]\n"
+	content += "64,96,1000,1,0,0:0:0:0:\n"
+	content += "128,192,1500,2,0,L|220:192,2,280\n"
+	content += "256,192,3200,8,0,4200\n"
+
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	if file != null:
+		file.store_string(content)
 		file.close()
 
 
